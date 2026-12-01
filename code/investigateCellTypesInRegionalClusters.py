@@ -267,7 +267,8 @@ displayCellsPositiveForMarkerGenesAndSelectedGene(sampleForDisplay, 'Fos')
 #%% recreate above code but allow for masking based on cluster ID
 
 def displayClusterCellsPositiveForMarkerGenesAndSelectedGene(sampleForDisplay, 
-                                                             geneForDisplay, clusterForDisplay, displayTitle=None):
+                                                             geneForDisplay, clusterForDisplay, displayTitle=None,
+                                                             minExp=0):
     origID = sampleForDisplay['sampleID'].split('_hippocampus')[0]
     sample = stanly.importXeniumData(os.path.join(rawdata, origID))
     rotatedSample = stanly.rotateTissuePoints(sample['tissuePositionList'], sample['imageData'], sampleForDisplay['degreesOfRotation'])
@@ -314,17 +315,17 @@ def displayClusterCellsPositiveForMarkerGenesAndSelectedGene(sampleForDisplay,
     handles.append(patch) 
     # patch = mpatches.Patch(color='tab:orange', label='Gfap')
     # handles.append(patch) 
-    print(np.sum(geneArray > 0))
+    print(np.sum(geneArray > minExp))
     ax.imshow(rotatedSample[1], cmap='gray_r')
     coordinatesForDisplay = rotatedSample[0][barcodeMask,:]
     print(coordinatesForDisplay.shape)
     # mask data for clusters and positive cells
-    maskedCoordinates = coordinatesForDisplay[geneArray > 0, :]
-    clusterList = sampleForDisplay['cluster_labels'][geneArray > 0]
+    maskedCoordinates = coordinatesForDisplay[geneArray > minExp, :]
+    clusterList = sampleForDisplay['cluster_labels'][geneArray > minExp]
     clusterMask = np.where(clusterList == list(sampleForDisplay['cluster_region']).index(clusterForDisplay))[0]
     maskedCoordinates = maskedCoordinates[clusterMask, :]
     
-    maskedColors = cellTypeColorArray[geneArray > 0]
+    maskedColors = cellTypeColorArray[geneArray > minExp]
     maskedColors = maskedColors[clusterMask]
     ax.scatter(maskedCoordinates[:,0], maskedCoordinates[:,1], c=maskedColors, linewidth=0.5, s=4)
 
@@ -351,4 +352,81 @@ for sampleIdx in range(len(processedSamples)):
     elif experiment['experimental-group'][sampleIdx] == 1:
         sdStatus = f'SD-{sdN}'
         sdN += 1
-    displayClusterCellsPositiveForMarkerGenesAndSelectedGene(processedSamples[sampleIdx], 'Fos', 'CA2', sdStatus)
+    # displayClusterCellsPositiveForMarkerGenesAndSelectedGene(processedSamples[sampleIdx], 'Wfs1', 'CA2', sdStatus, minExp=1)
+    displayClusterCellsPositiveForMarkerGenesAndSelectedGene(processedSamples[sampleIdx], 'Fos', 'CA2', sdStatus, minExp=1)
+    
+#%% recreate same script but just to display which cells of a given cluster are positive for which markers
+def displayClusterPositiveForMarkerGenesAndSelectedGene(sampleForDisplay, 
+                                                             clusterForDisplay, displayTitle=None,
+                                                             minExp=0):
+    origID = sampleForDisplay['sampleID'].split('_hippocampus')[0]
+    sample = stanly.importXeniumData(os.path.join(rawdata, origID))
+    rotatedSample = stanly.rotateTissuePoints(sample['tissuePositionList'], sample['imageData'], sampleForDisplay['degreesOfRotation'])
+    # cellBoundaries = pd.read_parquet(os.path.join(rawdata, origID, 'cell_boundaries.parquet'))
+
+    barcodeMask = [x in sampleForDisplay['barcodeList'] for x in sample['barcodeList']]
+    geneMatrixZScore = sampleForDisplay['geneMatrixLog2'].todense()
+    geneMatrixZScore = (geneMatrixZScore - np.mean(geneMatrixZScore, axis=0))/np.std(geneMatrixZScore, axis=0)
+    markerGeneList = ['Slc17a7', 'Gfap', 'Gad1']
+    
+    cellTypeGeneMatrixZScore = []
+    for gene in range(len(markerGeneList)):
+        geneName = markerGeneList[gene]
+        geneIdx = sampleForDisplay['geneList'].index(geneName)
+        geneExp = np.squeeze(np.array(geneMatrixZScore[geneIdx, :]))
+        cellTypeGeneMatrixZScore.append(geneExp)
+    cellTypeGeneMatrixZScore = np.array(cellTypeGeneMatrixZScore)
+
+    cellTypeAssociation = []
+    cellTypeColorArray = []
+    for i in range(cellTypeGeneMatrixZScore.shape[1]):
+        maxCellType = np.argmax(cellTypeGeneMatrixZScore[:,i])
+        cellTypeAssociation.append(maxCellType)
+        if maxCellType == 0:
+            cellTypeColorArray.append('tab:blue')
+        elif maxCellType == 1:
+            cellTypeColorArray.append('tab:red')
+        elif maxCellType == 2:
+            cellTypeColorArray.append('tab:green')
+        # elif maxCellType == 3:
+        #     cellTypeColorArray.append('tab:orange')
+    cellTypeAssociation = np.array(cellTypeAssociation)
+    cellTypeColorArray = np.array(cellTypeColorArray)
+    
+    # geneIdx = sampleForDisplay['geneList'].index(geneForDisplay)
+    # geneArray = np.squeeze(np.array(sampleForDisplay['geneMatrixLog2'][geneIdx, :].todense()))
+    fig, ax = plt.subplots(1,1, figsize=[7,3.6])
+    handles, labels = ax.get_legend_handles_labels()
+    patch = mpatches.Patch(color='tab:blue', label='Slc17a7')
+    handles.append(patch) 
+    patch = mpatches.Patch(color='tab:red', label='Gfap')
+    handles.append(patch) 
+    patch = mpatches.Patch(color='tab:green', label='Gad1')
+    handles.append(patch) 
+    # patch = mpatches.Patch(color='tab:orange', label='Gfap')
+    # handles.append(patch) 
+    # print(np.sum(geneArray > minExp))
+    ax.imshow(rotatedSample[1], cmap='gray_r')
+    coordinatesForDisplay = rotatedSample[0][barcodeMask,:]
+    print(coordinatesForDisplay.shape)
+    # mask data for clusters and positive cells
+    # maskedCoordinates = coordinatesForDisplay[geneArray > minExp, :]
+    # clusterList = sampleForDisplay['cluster_labels'][geneArray > minExp]
+    clusterMask = np.where(sampleForDisplay['cluster_labels'] == list(sampleForDisplay['cluster_region']).index(clusterForDisplay))[0]
+    maskedCoordinates = coordinatesForDisplay[clusterMask, :]
+    
+    # maskedColors = cellTypeColorArray[geneArray > minExp]
+    maskedColors = cellTypeColorArray[clusterMask]
+    ax.scatter(maskedCoordinates[:,0], maskedCoordinates[:,1], c=maskedColors, linewidth=0.5, s=4)
+
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    ax.legend(handles=handles, loc='upper left')
+    if displayTitle == None:
+        plt.title(f"{sampleForDisplay['sampleID']} cells positive for\n marker genes in cluster {clusterForDisplay}")
+    else:
+        plt.title(f"{displayTitle} cells positive for\n marker genes in cluster {clusterForDisplay}")
+    plt.show()
+    
+displayClusterPositiveForMarkerGenesAndSelectedGene(sampleForDisplay, 'DG')
